@@ -27,13 +27,7 @@
 ### 1. Собрать проект
 
 ```bash
-make
-```
-
-Или вручную через gcc:
-
-```bash
-gcc -o log_analyzer.exe main.c log_reader.c log_filter.c log_analyzer.c log_report.c menu.c
+gcc -Wall -Wextra -Isrc -o log_analyzer.exe src/main.c src/log_reader.c src/log_filter.c src/log_analyzer.c src/log_report.c src/menu.c
 ```
 
 ### 2. Запустить
