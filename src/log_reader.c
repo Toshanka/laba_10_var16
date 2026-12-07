@@ -1,5 +1,5 @@
 // log_reader.c — модуль 1
-// читает server.log построчно, парсит дату, время, уровень, текст
+// читает server_log.txt построчно, парсит дату, время, уровень, текст
 // битые строки пропускает
 
 #include "log_reader.h"
@@ -10,29 +10,36 @@
 
 // проверка даты YYYY-MM-DD
 int is_date(char *s) {
-    int len = strlen(s);
+    int len = (int)strlen(s);
     if (len != 10) return 0;
     for (int i = 0; i < 10; i++) {
         if (i == 4 || i == 7) {
             if (s[i] != '-') return 0;
         } else {
-            if (isdigit(s[i]) == 0) return 0;
+            if (isdigit((unsigned char)s[i]) == 0) return 0;
         }
     }
+    int month = (s[5] - '0') * 10 + (s[6] - '0');
+    int day = (s[8] - '0') * 10 + (s[9] - '0');
+    if (month < 1 || month > 12 || day < 1 || day > 31) return 0;
     return 1;
 }
 
 // проверка времени HH:MM:SS
 int is_time(char *s) {
-    int len = strlen(s);
+    int len = (int)strlen(s);
     if (len != 8) return 0;
     for (int i = 0; i < 8; i++) {
         if (i == 2 || i == 5) {
             if (s[i] != ':') return 0;
         } else {
-            if (isdigit(s[i]) == 0) return 0;
+            if (isdigit((unsigned char)s[i]) == 0) return 0;
         }
     }
+    int h = (s[0] - '0') * 10 + (s[1] - '0');
+    int m = (s[3] - '0') * 10 + (s[4] - '0');
+    int sec = (s[6] - '0') * 10 + (s[7] - '0');
+    if (h > 23 || m > 59 || sec > 59) return 0;
     return 1;
 }
 
@@ -40,7 +47,7 @@ int is_time(char *s) {
 int is_level(char *s) {
     if (s[0] == '\0') return 0;
     for (int i = 0; s[i] != '\0'; i++) {
-        if (isupper(s[i]) == 0) return 0;
+        if (isupper((unsigned char)s[i]) == 0) return 0;
     }
     return 1;
 }
@@ -60,16 +67,18 @@ int read_log(char *fname, LogEntry *arr, int max_n) {
         num++;
 
         // пропускаем пустые строки
-        if (line[0] == '\n' || line[0] == '\r') continue;
+        if (line[0] == '\n' || line[0] == '\r' || line[0] == '\0') continue;
 
-        char d[16], t[16], lv[64];
+        char d[16], t[16], lv[32];
         int pos = 0;
 
         // парсим строку
-        int cnt = sscanf(line, "%10s %8s %63s%n", d, t, lv, &pos);
+        int cnt = sscanf(line, "%10s %8s %31s%n", d, t, lv, &pos);
 
-        // если не удалось распарсить или битые данные — пропускаем
-        if (cnt != 3 || is_date(d) == 0 || is_time(t) == 0 || is_level(lv) == 0) {
+        // если не удалось распарсить, уровень слишком длинный или битые данные — пропускаем
+        if (cnt != 3 ||
+            (line[pos] != ' ' && line[pos] != '\t' && line[pos] != '\n' && line[pos] != '\r' && line[pos] != '\0') ||
+            is_date(d) == 0 || is_time(t) == 0 || is_level(lv) == 0) {
             printf("строка %d — битая, пропускаем\n", num);
             continue;
         }
@@ -92,14 +101,15 @@ int read_log(char *fname, LogEntry *arr, int max_n) {
         // убираем пробелы в начале
         while (*txt == ' ' || *txt == '\t') txt++;
 
-        // убираем \r\n в конце
-        int len = strlen(txt);
-        while (len > 0 && (txt[len-1] == '\n' || txt[len-1] == '\r' || txt[len-1] == ' ')) {
+        // убираем \r\n и пробелы в конце
+        int len = (int)strlen(txt);
+        while (len > 0 && (txt[len - 1] == '\n' || txt[len - 1] == '\r' || txt[len - 1] == ' ' || txt[len - 1] == '\t')) {
             len--;
             txt[len] = '\0';
         }
 
-        strcpy(arr[n].text, txt);
+        strncpy(arr[n].text, txt, MAX_STR - 1);
+        arr[n].text[MAX_STR - 1] = '\0';
         n++;
     }
 

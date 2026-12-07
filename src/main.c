@@ -15,20 +15,30 @@
 int main(void) {
     printf("Загрузка %s...\n", LOG_FILE);
 
-    // выделяем память
+    // выделяем память под исходный и рабочий массивы
+    LogEntry *orig = (LogEntry *)malloc(sizeof(LogEntry) * MAX_N);
     LogEntry *arr = (LogEntry *)malloc(sizeof(LogEntry) * MAX_N);
-    if (arr == NULL) {
+    if (orig == NULL || arr == NULL) {
         printf("Ошибка: не хватает памяти\n");
+        free(orig);
+        free(arr);
         system("pause");
         return 1;
     }
 
     // читаем файл
-    int n = read_log(LOG_FILE, arr, MAX_N);
-    if (n < 0) {
+    int orig_n = read_log(LOG_FILE, orig, MAX_N);
+    if (orig_n < 0) {
+        free(orig);
         free(arr);
         system("pause");
         return 1;
+    }
+
+    // копируем в рабочий массив
+    int n = orig_n;
+    if (n > 0) {
+        memcpy(arr, orig, sizeof(LogEntry) * n);
     }
 
     printf("Прочитано записей: %d\n\n", n);
@@ -53,6 +63,14 @@ int main(void) {
         else if (choice == 5) {
             mode_full(arr, n);
         }
+        else if (choice == 6) {
+            n = orig_n;
+            if (n > 0) {
+                memcpy(arr, orig, sizeof(LogEntry) * n);
+            }
+            printf("\nФильтр сброшен! Восстановлено записей: %d\n", n);
+            pause();
+        }
         else if (choice == 0) {
             printf("До свидания!\n");
             break;
@@ -64,6 +82,7 @@ int main(void) {
     }
 
     // освобождаем память
+    free(orig);
     free(arr);
 
     return 0;

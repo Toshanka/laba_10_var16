@@ -6,7 +6,6 @@
 #include <string.h>
 
 void draw_hourly(Bucket *b, int cnt) {
-    // ищем максимум для масштаба
     int mx = 0;
     for (int i = 0; i < cnt; i++) {
         if (b[i].total > mx) mx = b[i].total;
@@ -16,17 +15,21 @@ void draw_hourly(Bucket *b, int cnt) {
     printf("%-4s  %-6s  %-6s  %-6s  %-6s  %s\n", "час", "INFO", "WARN", "ERROR", "всего", "столбец");
     printf("--------------------------------------------------------\n");
 
+    if (mx == 0) {
+        printf("Нет данных для отображения.\n");
+        return;
+    }
+
     for (int i = 0; i < cnt; i++) {
         if (b[i].total == 0) continue;
 
-        // рисуем столбик
-        int blen = mx > 0 ? (b[i].total * MAX_BAR) / mx : 0;
+        int blen = (b[i].total * MAX_BAR) / mx;
         if (b[i].total > 0 && blen == 0) blen = 1;
 
         printf("%-4d  %-6d  %-6d  %-6d  %-6d  ", b[i].key, b[i].info, b[i].warn, b[i].error, b[i].total);
 
         for (int j = 0; j < blen; j++) {
-            printf("\xe2\x96\x88");  // символ █
+            printf("\xe2\x96\x88");
         }
         printf("\n");
     }
@@ -42,10 +45,15 @@ void draw_minute(Bucket *b, int cnt) {
     printf("%-4s  %-8s  %s\n", "мин", "всего", "столбец");
     printf("--------------------------------\n");
 
+    if (mx == 0) {
+        printf("Нет данных для отображения.\n");
+        return;
+    }
+
     for (int i = 0; i < cnt; i++) {
         if (b[i].total == 0) continue;
 
-        int blen = mx > 0 ? (b[i].total * MAX_BAR) / mx : 0;
+        int blen = (b[i].total * MAX_BAR) / mx;
         if (b[i].total > 0 && blen == 0) blen = 1;
 
         printf("%-4d  %-8d  ", b[i].key, b[i].total);
@@ -66,7 +74,6 @@ void save_summary(char *fname, Bucket *hb, int hc, Bucket *mb, int mc, ErrMsg *t
 
     fprintf(f, "=== Сводка журнала ===\n\n");
 
-    // таблица по часам
     fprintf(f, "Таблица по часам:\n");
     fprintf(f, "%-4s  %-8s  %-8s  %-8s  %-8s  %s\n", "час", "INFO", "WARN", "ERROR", "всего", "столбец");
     fprintf(f, "------------------------------------------------------------\n");
@@ -90,7 +97,6 @@ void save_summary(char *fname, Bucket *hb, int hc, Bucket *mb, int mc, ErrMsg *t
         fprintf(f, "\n");
     }
 
-    // таблица по минутам
     fprintf(f, "\nТаблица по минутам:\n");
     fprintf(f, "%-4s  %-8s  %s\n", "мин", "всего", "столбец");
     fprintf(f, "--------------------------------\n");
@@ -114,19 +120,25 @@ void save_summary(char *fname, Bucket *hb, int hc, Bucket *mb, int mc, ErrMsg *t
         fprintf(f, "\n");
     }
 
-    // топ-5
     fprintf(f, "\nТоп-5 самых частых сбоев:\n");
-    for (int i = 0; i < t5n; i++) {
-        fprintf(f, "  %d. %s — %d раз(а)\n", i + 1, top[i].text, top[i].count);
+    if (t5n == 0) {
+        fprintf(f, "  Сбоев (ERROR/CRITICAL) не обнаружено.\n");
+    } else {
+        for (int i = 0; i < t5n; i++) {
+            fprintf(f, "  %d. %s — %d раз(а)\n", i + 1, top[i].text, top[i].count);
+        }
     }
 
-    // пиковый час
     int pk = 0;
     for (int i = 1; i < hc; i++) {
         if (hb[i].total > hb[pk].total) pk = i;
     }
 
-    fprintf(f, "\nпик %d часов\n", hb[pk].key);
+    if (hb[pk].total > 0) {
+        fprintf(f, "\nпик %d часов\n", hb[pk].key);
+    } else {
+        fprintf(f, "\nпик: нет записей\n");
+    }
 
     if (t5n > 0) {
         fprintf(f, "частый сбой: %s\n", top[0].text);

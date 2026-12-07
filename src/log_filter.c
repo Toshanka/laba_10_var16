@@ -9,7 +9,7 @@
 void to_lower(char *s, char *d) {
     int i = 0;
     while (s[i] != '\0') {
-        d[i] = tolower(s[i]);
+        d[i] = (char)tolower((unsigned char)s[i]);
         i++;
     }
     d[i] = '\0';
@@ -19,9 +19,12 @@ int filter_entries(LogEntry *src, int n, LogEntry *dst, int max_dst, LogFilter *
     int out = 0;
 
     for (int i = 0; i < n && out < max_dst; i++) {
-        // фильтр по уровню
+        // фильтр по уровню (без учета регистра)
         if (fl->level[0] != '\0') {
-            if (strcmp(src[i].level, fl->level) != 0) continue;
+            char lv1[32], lv2[32];
+            to_lower(src[i].level, lv1);
+            to_lower(fl->level, lv2);
+            if (strcmp(lv1, lv2) != 0) continue;
         }
 
         // фильтр по времени
