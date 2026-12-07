@@ -28,7 +28,13 @@
 ### 1. Собрать проект
 
 ```bash
-gcc -Wall -Wextra -Isrc -o log_analyzer.exe src/main.c src/log_reader.c src/log_filter.c src/log_analyzer.c src/log_report.c src/menu.c
+mingw32-make
+```
+
+Или 
+
+```bash
+make
 ```
 
 ### 2. Запустить
