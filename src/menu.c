@@ -5,19 +5,29 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 
-// очистить экран
+// безопасное чтение строки с удалением \r\n
+static void read_line(char *buf, int size) {
+    if (fgets(buf, size, stdin) != NULL) {
+        int len = (int)strlen(buf);
+        while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r')) {
+            buf[--len] = '\0';
+        }
+    } else {
+        buf[0] = '\0';
+    }
+}
+
 void clrscr(void) {
     system("cls");
 }
 
-// пауза
 void pause(void) {
     printf("\nНажмите Enter для продолжения...");
     getchar();
 }
 
-// показать меню
 int show_menu(void) {
     clrscr();
     printf("====================================\n");
@@ -28,72 +38,98 @@ int show_menu(void) {
     printf("  3. Анализ: ошибки по часам/минутам\n");
     printf("  4. Отчёт: столбики + summary.txt\n");
     printf("  5. Полный анализ и отчёт\n");
+    printf("  6. Сбросить фильтр (вернуть все записи)\n");
     printf("  0. Выход\n\n");
     printf("Выберите действие: ");
 
-    int ch;
-    scanf("%d", &ch);
-    while (getchar() != '\n');  // очистить буфер
-    return ch;
+    char buf[32];
+    read_line(buf, sizeof(buf));
+    if (buf[0] == '\0') return -1;
+
+    char *endptr;
+    long ch = strtol(buf, &endptr, 10);
+    if (*endptr != '\0') return -1;
+
+    return (int)ch;
 }
 
-// режим 1 — показать все
 void mode_show_all(LogEntry *arr, int n) {
     clrscr();
-    printf("Все записи (%d шт.):\n\n", n);
+    printf("Текущие записи (%d шт.):\n\n", n);
 
-    for (int i = 0; i < n; i++) {
-        printf("[%s %s] %-10s %s\n",
-               arr[i].date, arr[i].time_str,
-               arr[i].level, arr[i].text);
+    if (n == 0) {
+        printf("Список записей пуст.\n");
+    } else {
+        for (int i = 0; i < n; i++) {
+            printf("[%s %s] %-10s %s\n",
+                   arr[i].date, arr[i].time_str,
+                   arr[i].level, arr[i].text);
+        }
     }
 
     pause();
 }
 
-// режим 2 — фильтр
 void mode_filter(LogEntry *arr, int *n) {
     clrscr();
-    printf("Фильтрация записей\n");
-    printf("Оставьте поле пустым для пропуска.\n\n");
+    printf("Фильтрация записей (сейчас в выборке: %d)\n", *n);
+    printf("Оставьте поле пустым (нажмите Enter) для пропуска.\n\n");
+
+    if (*n <= 0) {
+        printf("Нет записей для фильтрации. Сначала сбросьте фильтр (пункт 6).\n");
+        pause();
+        return;
+    }
 
     LogFilter fl;
     memset(&fl, 0, sizeof(fl));
     fl.h_from = -1;
     fl.h_to = -1;
 
-    char buf[64];
+    char buf[128];
 
     // фильтр по уровню
     printf("Уровень (INFO/WARNING/ERROR/CRITICAL): ");
-    fgets(buf, sizeof(buf), stdin);
-    int len = strlen(buf);
-    while (len > 0 && (buf[len-1] == '\n' || buf[len-1] == '\r')) buf[--len] = '\0';
-    if (len > 0) strcpy(fl.level, buf);
+    read_line(buf, sizeof(buf));
+    while (strcmp(buf, "INFO") != 0 && strcmp(buf, "WARNING") != 0 && strcmp(buf, "ERROR") != 0 && strcmp(buf, "CRITICAL") != 0) {
+        printf("Неправильный ввод\n");
+        read_line(buf, sizeof(buf));
+    }
+
+    strncpy(fl.level, buf, sizeof(fl.level) - 1);
+    fl.level[sizeof(fl.level) - 1] = '\0';
+
 
     // фильтр по часам
-    int h;
     printf("Час начала (0-23, Enter = без фильтра): ");
-    scanf("%d", &h);
-    while (getchar() != '\n');
-    if (h >= 0 && h <= 23) fl.h_from = h;
-
-    printf("Час окончания (0-23, Enter = без фильтра): ");
-    scanf("%d", &h);
-    while (getchar() != '\n');
-    if (h >= 0 && h <= 23) fl.h_to = h;
-
+    read_line(buf, sizeof(buf));
+    while (!(isdigit(*buf)) && *buf != '\0') {
+        printf("Неправильный ввод\n");
+        read_line(buf, sizeof(buf));
+    }
+    char *endptr;
+    long h = strtol(buf, &endptr, 10);
+    while (h < 0 || h > 23) {
+        printf("%ld", h);
+        printf("Неправильный ввод\n");
+        read_line(buf, sizeof(buf));
+        h = strtol(buf, &endptr, 10);
+    }
+    fl.h_from = (int)h;
+    
     // фильтр по ключевому слову
     printf("Ключевое слово в тексте: ");
-    fgets(buf, sizeof(buf), stdin);
-    len = strlen(buf);
-    while (len > 0 && (buf[len-1] == '\n' || buf[len-1] == '\r')) buf[--len] = '\0';
-    if (len > 0) strcpy(fl.kw, buf);
+    read_line(buf, sizeof(buf));
+    if (buf[0] != '\0') {
+        strncpy(fl.kw, buf, sizeof(fl.kw) - 1);
+        fl.kw[sizeof(fl.kw) - 1] = '\0';
+    }
 
     // применяем фильтр
     LogEntry *dst = (LogEntry *)malloc(sizeof(LogEntry) * (*n));
     if (dst == NULL) {
         printf("Ошибка: не хватает памяти\n");
+        pause();
         return;
     }
 
@@ -106,18 +142,18 @@ void mode_filter(LogEntry *arr, int *n) {
                dst[i].level, dst[i].text);
     }
 
-    // обновляем массив
-    memcpy(arr, dst, sizeof(LogEntry) * cnt);
+    if (cnt > 0) {
+        memcpy(arr, dst, sizeof(LogEntry) * cnt);
+    }
     *n = cnt;
 
     free(dst);
     pause();
 }
 
-// режим 3 — анализ
 void mode_analyze(LogEntry *arr, int n) {
     clrscr();
-    printf("Анализ: ошибки по часам и минутам\n\n");
+    printf("Анализ: ошибки по часам и минутам (записей: %d)\n\n", n);
 
     Bucket hb[24];
     Bucket mb[60];
@@ -125,31 +161,36 @@ void mode_analyze(LogEntry *arr, int n) {
     by_hour(arr, n, hb);
     by_minute(arr, n, mb);
 
-    // столбики по часам
     printf("По часам:\n");
     draw_hourly(hb, 24);
 
-    // столбики по минутам
     printf("\nПо минутам:\n");
     draw_minute(mb, 60);
 
-    // топ-5
     ErrMsg top[5];
     int t5n = top5_errors(arr, n, top, 5);
 
     printf("\nТоп-5 самых частых сбоев:\n");
-    for (int i = 0; i < t5n; i++) {
-        printf("  %d. %s — %d раз(а)\n", i + 1, top[i].text, top[i].count);
+    if (t5n == 0) {
+        printf("  Сбоев (ERROR/CRITICAL) не найдено.\n");
+    } else {
+        for (int i = 0; i < t5n; i++) {
+            printf("  %d. %s — %d раз(а)\n", i + 1, top[i].text, top[i].count);
+        }
     }
 
-    // пик
     int pk = peak_hour(hb, 24);
-    printf("\nпик %d часов, частый сбой: %s\n", pk, top[0].text);
+    if (n == 0) {
+        printf("\nНет записей для определения пика.\n");
+    } else if (t5n > 0) {
+        printf("\nпик %d часов, частый сбой: %s\n", pk, top[0].text);
+    } else {
+        printf("\nпик %d часов, сбоев не найдено\n", pk);
+    }
 
     pause();
 }
 
-// режим 4 — отчёт
 void mode_report(LogEntry *arr, int n) {
     clrscr();
     printf("Генерация отчёта...\n\n");
@@ -163,25 +204,32 @@ void mode_report(LogEntry *arr, int n) {
     ErrMsg top[5];
     int t5n = top5_errors(arr, n, top, 5);
 
-    // выводим
     draw_hourly(hb, 24);
     draw_minute(mb, 60);
 
     printf("\nТоп-5 самых частых сбоев:\n");
-    for (int i = 0; i < t5n; i++) {
-        printf("  %d. %s — %d раз(а)\n", i + 1, top[i].text, top[i].count);
+    if (t5n == 0) {
+        printf("  Сбоев (ERROR/CRITICAL) не найдено.\n");
+    } else {
+        for (int i = 0; i < t5n; i++) {
+            printf("  %d. %s — %d раз(а)\n", i + 1, top[i].text, top[i].count);
+        }
     }
 
     int pk = peak_hour(hb, 24);
-    printf("\nпик %d часов, частый сбой: %s\n", pk, top[0].text);
+    if (n == 0) {
+        printf("\nНет записей для определения пика.\n");
+    } else if (t5n > 0) {
+        printf("\nпик %d часов, частый сбой: %s\n", pk, top[0].text);
+    } else {
+        printf("\nпик %d часов, сбоев не найдено\n", pk);
+    }
 
-    // сохраняем
     save_summary("summary.txt", hb, 24, mb, 60, top, t5n);
 
     pause();
 }
 
-// режим 5 — полный анализ
 void mode_full(LogEntry *arr, int n) {
     clrscr();
     printf("Полный анализ и отчёт\n\n");
@@ -199,12 +247,22 @@ void mode_full(LogEntry *arr, int n) {
     draw_minute(mb, 60);
 
     printf("\nТоп-5 самых частых сбоев:\n");
-    for (int i = 0; i < t5n; i++) {
-        printf("  %d. %s — %d раз(а)\n", i + 1, top[i].text, top[i].count);
+    if (t5n == 0) {
+        printf("  Сбоев (ERROR/CRITICAL) не найдено.\n");
+    } else {
+        for (int i = 0; i < t5n; i++) {
+            printf("  %d. %s — %d раз(а)\n", i + 1, top[i].text, top[i].count);
+        }
     }
 
     int pk = peak_hour(hb, 24);
-    printf("\nпик %d часов, частый сбой: %s\n", pk, top[0].text);
+    if (n == 0) {
+        printf("\nНет записей для определения пика.\n");
+    } else if (t5n > 0) {
+        printf("\nпик %d часов, частый сбой: %s\n", pk, top[0].text);
+    } else {
+        printf("\nпик %d часов, сбоев не найдено\n", pk);
+    }
 
     save_summary("summary.txt", hb, 24, mb, 60, top, t5n);
 
