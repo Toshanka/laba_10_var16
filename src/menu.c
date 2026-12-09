@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 
 // безопасное чтение строки с удалением \r\n
 static void read_line(char *buf, int size) {
@@ -90,36 +91,32 @@ void mode_filter(LogEntry *arr, int *n) {
     // фильтр по уровню
     printf("Уровень (INFO/WARNING/ERROR/CRITICAL): ");
     read_line(buf, sizeof(buf));
-    if (buf[0] != '\0') {
-        strncpy(fl.level, buf, sizeof(fl.level) - 1);
-        fl.level[sizeof(fl.level) - 1] = '\0';
+    while (strcmp(buf, "INFO") != 0 && strcmp(buf, "WARNING") != 0 && strcmp(buf, "ERROR") != 0 && strcmp(buf, "CRITICAL") != 0) {
+        printf("Неправильный ввод\n");
+        read_line(buf, sizeof(buf));
     }
+
+    strncpy(fl.level, buf, sizeof(fl.level) - 1);
+    fl.level[sizeof(fl.level) - 1] = '\0';
+
 
     // фильтр по часам
     printf("Час начала (0-23, Enter = без фильтра): ");
     read_line(buf, sizeof(buf));
-    if (buf[0] != '\0') {
-        char *endptr;
-        long h = strtol(buf, &endptr, 10);
-        if (*endptr == '\0' && h >= 0 && h <= 23) {
-            fl.h_from = (int)h;
-        } else {
-            printf("  [!] Некорректный час, фильтр начала пропущен.\n");
-        }
+    while (!(isdigit(*buf)) && *buf != '\0') {
+        printf("Неправильный ввод\n");
+        read_line(buf, sizeof(buf));
     }
-
-    printf("Час окончания (0-23, Enter = без фильтра): ");
-    read_line(buf, sizeof(buf));
-    if (buf[0] != '\0') {
-        char *endptr;
-        long h = strtol(buf, &endptr, 10);
-        if (*endptr == '\0' && h >= 0 && h <= 23) {
-            fl.h_to = (int)h;
-        } else {
-            printf("  [!] Некорректный час, фильтр окончания пропущен.\n");
-        }
+    char *endptr;
+    long h = strtol(buf, &endptr, 10);
+    while (h < 0 || h > 23) {
+        printf("%ld", h);
+        printf("Неправильный ввод\n");
+        read_line(buf, sizeof(buf));
+        h = strtol(buf, &endptr, 10);
     }
-
+    fl.h_from = (int)h;
+    
     // фильтр по ключевому слову
     printf("Ключевое слово в тексте: ");
     read_line(buf, sizeof(buf));
